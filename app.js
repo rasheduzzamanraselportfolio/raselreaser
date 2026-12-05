@@ -44,7 +44,7 @@ const store = {
 /* ---------- settings ---------- */
 const settings = Object.assign({
   apiKey: '', sound: true, flipMs: 700, brightness: 100, tone: 'soft', autoHide: true, hideSec: 5, keepAwake: true,
-  autoSec: 15, cover: true, theme: 'dark', ttsRate: 1, ttsPitch: 1, voiceURI: '', ttsGender: 'all', ttsLang: 'all',
+  autoSec: 15, cover: true, theme: 'neon', ttsRate: 1, ttsPitch: 1, voiceURI: '', ttsGender: 'all', ttsLang: 'all',
   hlMode: 'both', hlColor: 'yellow', leather: true, leatherColor: 'brown',
   ocrLang: 'eng+ben', ocrAuto: true, ocrOk: false, penColor: 'yellow', relays: true, cloudSave: true, ttsAuto: true, ttsEngine: 'natural', natVoice: 'bn-BD-NabanitaNeural', legacyMode: 'convert'
 }, store.get('settings', {}));
@@ -142,12 +142,16 @@ function showScreen(name) {
 /* =========================================================
    Theme & page look
    ========================================================= */
-const THEMES = ['dark', 'light', 'sepia'];
+const THEMES = ['neon', 'dark', 'light', 'sepia'];
+const THEME_NAMES = { neon: 'Neon', dark: 'Dark', light: 'Light', sepia: 'Sepia' };
+if (!THEMES.includes(settings.theme)) settings.theme = 'neon';
+if (!store.get('neonSeen', false)) { store.set('neonSeen', true); settings.theme = 'neon'; store.set('settings', settings); }   // one-time: show the new Neon theme; Dark stays one tap away
 function applyTheme() { document.documentElement.dataset.theme = settings.theme; }
+function syncThemeSeg() { $$('#themeSeg button').forEach(b => b.classList.toggle('active', b.dataset.theme === settings.theme)); }
 function cycleTheme() {
   settings.theme = THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length];
   saveSettings(); applyTheme();
-  toast('Theme: ' + settings.theme[0].toUpperCase() + settings.theme.slice(1));
+  toast('Theme: ' + THEME_NAMES[settings.theme]); syncThemeSeg();
 }
 function applyPageLook() {
   const root = document.documentElement.style;
@@ -1743,7 +1747,11 @@ function menuAction(act) {
   if (act === 'keys') openModal('keysModal');
   if (act === 'settings') openModal('settingsModal');
 }
-$('#moreMenu').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) menuAction(b.dataset.act); });
+$('#moreMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (b) menuAction(b.dataset.act);
+  const c = e.target.closest('[data-click]');            // menu entries that simply press a toolbar button (used on small screens)
+  if (c) { $('#moreMenu').hidden = true; const t = document.querySelector(c.dataset.click); if (t) t.click(); }
+});
 $('#btnMore').addEventListener('click', e => { e.stopPropagation(); $('#moreMenu').hidden = !$('#moreMenu').hidden; });
 
 /* =========================================================
@@ -1776,6 +1784,7 @@ function openRecent(r) {
   if (r.source.type === 'drive') loadFromInput(r.source.link || r.source.id, r.page);
   else if (r.source.type === 'url') loadFromInput(r.source.link, r.page);
   else if (r.source.type === 'cloud' && typeof cloudOpen === 'function') cloudOpen(r.source.id, r.page).then(ok => { if (!ok) $('#fileInput').click(); });
+  else if (typeof cloudFind === 'function' && r.source.type === 'local' && cloudFind(r.source.name, r.source.size)) cloudOpen(cloudFind(r.source.name, r.source.size).id, r.page);   // picked on another device, but synced to the shelf
   else { toast(`Choose “${r.source.name}” again to continue`); $('#fileInput').click(); }
 }
 $('#recentGrid').addEventListener('click', e => {
@@ -1794,6 +1803,8 @@ $('#clearRecent').onclick = () => { store.set('recent', []); renderRecent(); };
    Settings modal
    ========================================================= */
 function initSettingsUI() {
+  $$('#themeSeg button').forEach(b => { b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); applyTheme(); syncThemeSeg(); }; });
+  syncThemeSeg();
   $('#setApiKey').value = settings.apiKey;
   $('#setSound').checked = settings.sound;
   $('#setCover').checked = settings.cover;

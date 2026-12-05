@@ -14,7 +14,7 @@ module.exports = handle(async (req, res) => {
 
   if (req.method === 'GET') {
     const rows = await texts.find({ owner, doc }, { projection: { p: 1, t: 1, s: 1 } }).toArray();
-    if (rows.length) texts.updateMany({ owner, doc }, { $set: { expireAt: new Date(Date.now() + CFG.textTtlHours * 3600e3) } }).catch(() => { });
+    if (rows.length) texts.updateMany({ owner, doc }, CFG.textTtlHours ? { $set: { expireAt: new Date(Date.now() + CFG.textTtlHours * 3600e3) } } : { $unset: { expireAt: '' } }).catch(() => { });
     const pages = {}; rows.forEach(r => { pages[r.p] = { t: r.t, s: r.s }; });
     return send(res, 200, { pages });
   }
@@ -22,12 +22,12 @@ module.exports = handle(async (req, res) => {
   if (req.method === 'PUT') {
     let b = req.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = {}; } }
     const list = Array.isArray(b && b.pages) ? b.pages.slice(0, 25) : [];
-    const ops = [], exp = new Date(Date.now() + CFG.textTtlHours * 3600e3); let add = 0;
+    const ops = [], exp = CFG.textTtlHours ? new Date(Date.now() + CFG.textTtlHours * 3600e3) : null; let add = 0;
     for (const x of list) {
       const p = Math.floor(+x.p), t = String(x.t || '').replace(/\u0000/g, '').slice(0, 20000), s = SOURCES.has(x.s) ? x.s : 'text';
       if (!(p >= 1 && p <= 20000) || !t.trim()) continue;
       const bytes = Buffer.byteLength(t); add += bytes;
-      ops.push({ updateOne: { filter: { owner, doc, p }, update: { $set: { t, s, bytes, at: Date.now(), expireAt: exp } }, upsert: true } });
+      ops.push({ updateOne: { filter: { owner, doc, p }, update: exp ? { $set: { t, s, bytes, at: Date.now(), expireAt: exp } } : { $set: { t, s, bytes, at: Date.now() }, $unset: { expireAt: '' } }, upsert: true } });
     }
     if (!ops.length) return send(res, 200, { ok: true, saved: 0 });
     const used = ((await texts.aggregate([{ $group: { _id: null, s: { $sum: '$bytes' } } }]).toArray())[0] || { s: 0 }).s;

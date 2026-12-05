@@ -1,7 +1,7 @@
 /* =========================================================
    Bangla Reader — Cloud shelf  ·  cloud.js
-   Temporary storage of opened PDFs in MongoDB Atlas (through the Vercel API in /api).
-   Files expire automatically (server TTL) and can be deleted at any time.
+   Your files live in MongoDB Atlas (through the Vercel API in /api) until you delete them, and are
+   available on every device that uses the same library code. (Optional server-side auto-delete: FILE_TTL_HOURS.)
    Loaded after app.js — uses its globals (S, $, store, settings, toast, loader, openPdf …).
    ========================================================= */
 'use strict';
@@ -27,7 +27,8 @@ async function cloudApi(path, opts = {}) {
   return r;
 }
 const cloudChip = t => { const c = $('#cloudChip'); c.hidden = !t; c.textContent = t || ''; };
-const leftText = d => { const h = (new Date(d) - Date.now()) / 3600e3; return h < 1 ? 'expires in <1 h' : h < 48 ? `expires in ${Math.round(h)} h` : `expires in ${Math.round(h / 24)} d`; };
+const leftText = d => { if (!d) return 'saved until you delete it'; const h = (new Date(d) - Date.now()) / 3600e3; return h < 1 ? 'expires in <1 h' : h < 48 ? `expires in ${Math.round(h)} h` : `expires in ${Math.round(h / 24)} d`; };
+const cloudFind = (name, size) => CLOUD.files.find(f => f.name === name && f.size === size);
 
 async function cloudRefresh(quiet) {
   if (location.protocol === 'file:') return renderShelf();
@@ -51,7 +52,7 @@ function renderShelf() {
     $('#shelfInfo').textContent = ''; return;
   }
   const I = CLOUD.info;
-  $('#shelfInfo').textContent = `${I.usedMB} / ${I.capMB} MB used · kept ${I.ttlHours} h after last open`;
+  $('#shelfInfo').textContent = `${I.usedMB} / ${I.capMB} MB used · ${I.ttlHours ? `kept ${I.ttlHours} h after last open` : 'synced to all your devices · kept until you delete them'}`;
   $('#cloudSave').checked = settings.cloudSave !== false;
   list.innerHTML = CLOUD.files.length ? CLOUD.files.map(f => `
     <div class="shelf-row" data-id="${f.id}">
@@ -59,7 +60,7 @@ function renderShelf() {
       <div class="shelf-meta"><b>${esc(f.name)}</b><small>${fmtBytes(f.size)} · ${leftText(f.expireAt)}</small></div>
       <button class="btn primary sm" data-open="${f.id}">Open</button>
       <button class="icon-btn sm" data-del="${f.id}" title="Delete from cloud" aria-label="Delete from cloud"><svg class="ic"><use href="#i-trash"/></svg></button>
-    </div>`).join('') : '<div class="shelf-empty">Nothing here yet. Books you open are kept here temporarily, so you can continue without picking the file again.</div>';
+    </div>`).join('') : '<div class="shelf-empty">Nothing here yet. Every book you open is saved here and appears on all your devices — open it once, read it anywhere.</div>';
 }
 
 async function cloudUpload(name, bytes) {
@@ -80,7 +81,7 @@ async function cloudUpload(name, bytes) {
       cloudChip(`Saving to cloud… ${Math.round((i + 1) / n * 100)}%`);
     }
     await cloudApi(`files?action=finish&id=${id}`, { method: 'POST' });
-    toast('Saved to your cloud shelf');
+    toast('Saved to your cloud shelf — available on all your devices');
   } catch (e) {
     toast('Cloud save failed: ' + e.message);
     if (id) cloudApi('files?id=' + id, { method: 'DELETE' }).catch(() => { });
@@ -96,7 +97,7 @@ function cloudAfterLocal(file, bytes) {
 async function cloudOpen(id, startPage) {
   let f = CLOUD.files.find(x => x.id === id);
   if (!f) { await cloudRefresh(true); f = CLOUD.files.find(x => x.id === id); }
-  if (!f) { toast('That book has expired from the cloud shelf — choose the file again'); return false; }
+  if (!f) { toast('That book is no longer on your cloud shelf — choose the file again'); return false; }
   const ctrl = new AbortController();
   loader.show('Opening from your cloud shelf', ctrl);
   try {
