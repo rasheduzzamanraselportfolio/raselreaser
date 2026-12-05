@@ -1,6 +1,6 @@
 // GET    /api/files                 → list this library's files + limits
 // POST   /api/files                 → {name,size} start an upload  → {id, chunk}
-// POST   /api/files?action=finish&id=…  → verify all chunks arrived, start the expiry clock
+// POST   /api/files?action=finish&id=…  → verify all chunks arrived (file is kept until deleted, unless FILE_TTL_HOURS is set)
 // DELETE /api/files?id=…            → delete a file and its chunks
 // GET    /api/files?action=cleanup  → (daily cron) remove expired / unfinished uploads
 const { ObjectId } = require('mongodb');
@@ -21,6 +21,14 @@ module.exports = handle(async (req, res) => {
   const owner = auth(req, res); if (!owner) return;
 
   if (req.method === 'GET') {
+    if (!CFG.ttlHours) {                 // files saved by an older version had an expiry date: make them permanent now
+      const old = await files.find({ owner, done: true, expireAt: { $exists: true } }, { projection: { _id: 1 } }).toArray();
+      if (old.length) {
+        const ids = old.map(f => f._id.toString());
+        await files.updateMany({ _id: { $in: old.map(f => f._id) } }, { $unset: { expireAt: '' } });
+        await chunks.updateMany({ fid: { $in: ids } }, { $unset: { expireAt: '' } });
+      }
+    }
     const [mine, total] = await Promise.all([
       files.find({ owner, done: true }).sort({ at: -1 }).toArray(),
       files.aggregate([{ $group: { _id: null, s: { $sum: '$size' } } }]).toArray()
@@ -37,10 +45,15 @@ module.exports = handle(async (req, res) => {
     const _id = new ObjectId(String(q.id)), f = await files.findOne({ _id, owner });
     if (!f) return send(res, 404, { error: 'Not found' });
     if (await chunks.countDocuments({ fid: q.id }) !== f.chunks) return send(res, 409, { error: 'Upload incomplete' });
-    const exp = expiry(CFG.ttlHours);
-    await files.updateOne({ _id }, { $set: { done: true, expireAt: exp } });
-    await chunks.updateMany({ fid: q.id }, { $set: { expireAt: exp } });
-    return send(res, 200, { ok: true, expireAt: exp });
+    if (CFG.ttlHours) {                  // optional auto-delete
+      const exp = expiry(CFG.ttlHours);
+      await files.updateOne({ _id }, { $set: { done: true, expireAt: exp } });
+      await chunks.updateMany({ fid: q.id }, { $set: { expireAt: exp } });
+      return send(res, 200, { ok: true, expireAt: exp });
+    }
+    await files.updateOne({ _id }, { $set: { done: true }, $unset: { expireAt: '' } });   // no expiry: stays until deleted
+    await chunks.updateMany({ fid: q.id }, { $unset: { expireAt: '' } });
+    return send(res, 200, { ok: true, expireAt: null });
   }
 
   if (req.method === 'POST') {

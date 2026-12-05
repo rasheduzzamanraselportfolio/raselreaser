@@ -1,8 +1,7 @@
-# Folio v2 — PDF book reader + Bangla audio + temporary cloud shelf
+# Bangla Reader — PDF & text reader, Bangla audio, permanent cloud library
 
 What's new
-- **Cloud shelf (MongoDB Atlas via Vercel API)** — PDFs you open are copied to MongoDB temporarily, so you can re-open them
-  (even on another device) without picking the file again. They are deleted automatically and can be deleted by hand.
+- **Cloud library (MongoDB Atlas via Vercel API)** — files you open are saved to MongoDB and stay there until *you* delete them (see v4).
 - **Bangla read-aloud** — sentences split on "।", Bangla text automatically uses a Bangla voice, quick speed chip, sleep timer.
 - **OCR** — scanned books work with Bengali OCR (default `eng+ben`); the recognised text feeds read-aloud, search and highlights.
 - Refreshed landing page (open card, cloud shelf list, Bangla-friendly fonts, mobile layout).
@@ -15,17 +14,16 @@ What's new
 | Name | Required | Meaning |
 |---|---|---|
 | `MONGODB_URI` | yes | Atlas connection string |
-| `FILE_TTL_HOURS` | no (24) | A file is deleted this long after it was last opened |
+| `FILE_TTL_HOURS` | no (0 = never) | Optional auto-delete: a file is removed this long after it was last opened. Leave unset to keep files forever |
 | `MAX_FILE_MB` | no (100) | Largest single PDF |
-| `MAX_TOTAL_MB` | no (400) | Whole shelf limit — keeps you under the 512 MB free tier |
+| `MAX_TOTAL_MB` | no (400) | Whole library limit — keeps you under the 512 MB free tier |
 | `ACCESS_KEY` | no | If set, only people who enter this key (Settings → Cloud shelf) can use the shelf |
 | `MONGODB_DB` | no (folio) | Database name |
 
 3. Push this folder to the repo Vercel deploys (or run `vercel --prod`). Vercel installs `mongodb` from `package.json`.
 
 ## How the free tier is protected
-- MongoDB **TTL indexes** delete expired files and their chunks automatically (checked about once a minute).
-- A daily Vercel cron (`vercel.json`) also sweeps expired/unfinished uploads.
+- Unfinished uploads expire after 1 hour (MongoDB TTL index + a daily Vercel cron). Finished files never expire unless you set `FILE_TTL_HOURS`.
 - Uploads are refused when the shelf would pass `MAX_TOTAL_MB`.
 - Files are stored in 3 MB chunks (Vercel limits request bodies to 4.5 MB).
 
@@ -52,7 +50,7 @@ Their text layer looks like `Avwg evsjv‡`‡ki gvbyl`, so it was treated as En
 
 **Stored in MongoDB** (`api/text.js`, collection `texts`): the final text of every page (also OCR results) is saved per book and library code,
 so the voice reads from stored text and a book OCR'd on one device is readable on another. The whole book is extracted in the background.
-- Env vars (optional): `TEXT_TTL_HOURS` (default 168 — refreshed every time the book is opened), `MAX_TEXT_MB` (default 60).
+- Env vars (optional): `TEXT_TTL_HOURS` (default 0 = keep forever), `MAX_TEXT_MB` (default 60).
 - Deleting a book from the cloud shelf deletes its stored text. The daily cron removes expired text.
 
 **Menu → "Reading text (Bangla)"** shows exactly what is spoken for the current page, lets you correct it (saved to MongoDB and used from then on),
@@ -76,3 +74,27 @@ page turning, **Bangla read-aloud with word / sentence highlighting**, search, b
 - **New home screen:** tabs (Open file · Paste & listen · From link), a new logo and favicon, emerald/sky colours, feature cards, better mobile layout, reduced-motion support.
 - **Upgrade notes:** settings, bookmarks and notes from the old "folio:" browser storage are copied automatically on first load.
   The MongoDB database name still defaults to `folio` (set `MONGODB_DB` to change it) so existing shelves keep working.
+
+## v4 — permanent cloud library, device sync, neon AI look
+**Files stay until you delete them.** Uploaded PDFs / .txt files (and their extracted text) no longer expire. Anything saved by an older version that still
+had an expiry date is made permanent the next time you open the app. Set `FILE_TTL_HOURS` / `TEXT_TTL_HOURS` only if you *want* auto-delete.
+
+**Sync across all your devices.**
+- Open the app → *Cloud library → Link a device* (or *Settings → Cloud library & device sync → Copy sync link*), then open that link on your phone / laptop.
+  The device adopts your library code and instantly shows the same files.
+- Besides the files, **reading position, bookmarks, notes, highlights and the "Continue reading" list** sync too (`api/sync.js`, collection `sync`).
+  Newest change wins per book; changes upload a few seconds after you make them and are pulled when you come back to the tab. *Sync now* forces it.
+- The "Continue reading" cards of a file you picked on another device open straight from the cloud library.
+- Settings (voice, theme, API key) stay per device on purpose.
+- Security: the library code *is* the key. Anyone with the link can open your library — set `ACCESS_KEY` on Vercel for a second lock.
+
+**New look.** `neon.css` adds a new **Neon** theme (futuristic AI HUD: grid, circuit traces, glowing corner brackets, neon gradient headline). It is the default for new visits; the original **Dark**, **Light** and **Sepia** themes are unchanged.
+Switch with the theme button, the `D` key, or Settings → Theme (Neon · Dark · Light · Sepia).
+
+New / changed files: `api/sync.js`, `sync.js`, `neon.css`, `api/_db.js`, `api/files.js`, `api/chunk.js`, `api/text.js`, `cloud.js`, `app.js` (one line), `index.html`.
+No new environment variables or packages are needed — redeploy and it works with your existing `MONGODB_URI`.
+
+**Mobile navigation.** On phones the reader bar is now `✕ · sidebar · search · bookmark · read‑aloud · ⋮`; the ⋮ menu holds everything else
+(view mode, theme, auto page‑turn, focus, fit, fullscreen, go to page, notes, OCR, highlighter …) with large touch targets and scrolling.
+The read‑aloud player is a full‑width single row, notches / home indicators are respected (`viewport-fit=cover`), and nothing overflows down to 320 px.
+Tablets (≤1024 px) get Theme and Auto page‑turn in the ⋮ menu too.

@@ -1,16 +1,17 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="neon">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bangla Reader — বাংলা PDF ও টেক্সট রিডার</title>
   <meta name="description" content="Bangla Reader: PDF ও টেক্সট ফাইল পড়ুন, লেখা পেস্ট করে বাংলায় শুনুন। OCR, হাইলাইট, বুকমার্ক ও নোট সহ।">
-  <meta name="theme-color" content="#0f1015">
+  <meta name="theme-color" content="#070913">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="neon.css">
 </head>
 <body>
 
@@ -67,12 +68,18 @@
   <symbol id="i-highlighter" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h8"/><path d="M7 12h10"/><path d="M7 16h6"/></symbol>
   <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.2L3 8"/><polyline points="3 3 3 8 8 8"/><path d="M3 12a9 9 0 0 0 15.5 6.2L21 16"/><polyline points="21 21 21 16 16 16"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
 </svg>
 
 <!-- ============ LANDING ============ -->
 <section id="landing" class="screen active">
   <div class="bg-orbs"><span></span><span></span><span></span></div>
+  <div class="hud-bg" aria-hidden="true">
+    <svg class="hud-circuit left" viewBox="0 0 260 520" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 40h70l30 30h90"/><path d="M10 120h40l24 24v90l20 20h60"/><path d="M10 330h56l26-26h110"/><path d="M40 420h50l30 30h100"/><circle cx="110" cy="70" r="5"/><circle cx="200" cy="304" r="5"/><circle cx="74" cy="144" r="4"/><circle cx="220" cy="450" r="5"/><path d="M10 200h20M10 260h14M10 380h26" opacity=".6"/></svg>
+    <svg class="hud-circuit right" viewBox="0 0 260 520" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M250 70h-70l-30 30h-90"/><path d="M250 190h-44l-24 24v80l-20 20h-70"/><path d="M250 360h-56l-26 26h-90"/><path d="M220 450h-50l-30 30h-100"/><circle cx="60" cy="100" r="5"/><circle cx="78" cy="386" r="5"/><circle cx="182" cy="214" r="4"/><circle cx="40" cy="480" r="5"/></svg>
+  </div>
   <header class="land-top">
     <a class="brand" href="/" aria-label="Bangla Reader">
       <span class="logo" aria-hidden="true">অ</span>
@@ -137,11 +144,14 @@
 
     <section class="shelf" id="shelfWrap" hidden>
       <div class="recent-head">
-        <div><h2>Cloud shelf</h2><small class="muted" id="shelfInfo"></small></div>
-        <button class="link-btn" id="shelfRefresh">Refresh</button>
+        <div><h2>Cloud library</h2><small class="muted" id="shelfInfo"></small></div>
+        <div class="shelf-tools">
+          <button class="link-btn sync-btn" id="shelfSync" data-state="off" title="Copy a link that connects another device to this library"><i class="sync-dot"></i><svg class="ic"><use href="#i-sync"/></svg>Link a device</button>
+          <button class="link-btn" id="shelfRefresh">Refresh</button>
+        </div>
       </div>
       <div class="shelf-list" id="shelfList"></div>
-      <label class="check"><input type="checkbox" id="cloudSave"> Keep a temporary cloud copy of PDFs I open from my device</label>
+      <label class="check"><input type="checkbox" id="cloudSave"> Save a cloud copy of every file I open (synced to all my devices)</label>
     </section>
 
     <section class="recent" id="recentWrap" hidden>
@@ -152,7 +162,7 @@
       <div class="recent-grid" id="recentGrid"></div>
     </section>
 
-    <p class="hint small foot">Files are opened, searched and text‑recognised (OCR) <b>on your device</b>. Cloud copies are deleted automatically after a while. If Google blocks a direct download, Bangla Reader can fall back to public relays — turn that off in <a href="#" id="hintSettings2">Settings</a>.</p>
+    <p class="hint small foot">Files are opened, searched and text‑recognised (OCR) <b>on your device</b>. Files saved to your cloud library stay there until you delete them. If Google blocks a direct download, Bangla Reader can fall back to public relays — turn that off in <a href="#" id="hintSettings2">Settings</a>.</p>
   </main>
 </section>
 
@@ -193,6 +203,16 @@
       <div class="menu-wrap">
         <button class="icon-btn" id="btnMore" data-tip="More"><svg class="ic"><use href="#i-more"/></svg></button>
         <div class="menu" id="moreMenu" hidden>
+          <button class="mobile-only" data-click="#btnTTS"><svg class="ic"><use href="#i-headphones"/></svg>Read aloud</button>
+          <button class="mobile-sm" data-click="#modeSeg [data-mode=spread]"><svg class="ic"><use href="#i-book"/></svg>View: Book</button>
+          <button class="mobile-sm" data-click="#modeSeg [data-mode=single]"><svg class="ic"><use href="#i-single"/></svg>View: Single page</button>
+          <button class="mobile-sm" data-click="#modeSeg [data-mode=scroll]"><svg class="ic"><use href="#i-scroll"/></svg>View: Scroll</button>
+          <button class="tablet-only" data-click="#btnTheme"><svg class="ic"><use href="#i-contrast"/></svg>Change theme</button>
+          <button class="tablet-only" data-click="#btnAuto"><svg class="ic"><use href="#i-timer"/></svg>Auto page‑turn</button>
+          <button class="mobile-only" data-click="#btnFocus"><svg class="ic"><use href="#i-eye"/></svg>Focus mode</button>
+          <button class="mobile-only" data-click="#btnFit"><svg class="ic"><use href="#i-fit"/></svg>Fit page to screen</button>
+          <button class="mobile-only" data-click="#btnFull"><svg class="ic"><use href="#i-fullscreen"/></svg>Fullscreen</button>
+          <hr class="tablet-only">
           <button class="mobile-only" data-act="jump"><svg class="ic"><use href="#i-list"/></svg>Go to page / chapter</button>
           <button class="mobile-only" data-act="notes"><svg class="ic"><use href="#i-note"/></svg>Notes</button>
           <button class="mobile-only" data-act="ocr"><svg class="ic"><use href="#i-scan"/></svg>Recognise text (OCR)</button>
@@ -361,10 +381,17 @@
     <div class="modal-head"><h3>Settings</h3><button class="icon-btn sm" data-close><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
       <div class="set-group">
-        <h5>Cloud shelf (MongoDB)</h5>
-        <div class="set-row"><label for="setCloudSave"><b>Keep a cloud copy of PDFs I open</b><small>Stored temporarily, then deleted automatically</small></label><input type="checkbox" id="setCloudSave"></div>
-        <div class="set-col">
-          <label for="setLib"><b>Library code</b> <small>Paste the same code on another device to see the same shelf</small></label>
+        <h5>Cloud library &amp; device sync (MongoDB)</h5>
+        <div class="set-row"><label for="setCloudSave"><b>Save a cloud copy of every file I open</b><small>Kept until you delete it, and available on all your devices</small></label><input type="checkbox" id="setCloudSave"></div>
+        <div class="set-col sync-box">
+          <label><b>Connect another device</b> <small>Open this link on your phone / laptop — files, reading position, bookmarks, notes and highlights then stay in sync</small></label>
+          <div class="sync-actions">
+            <button class="btn primary sm" id="setSyncCopy" type="button"><svg class="ic"><use href="#i-link"/></svg>Copy sync link</button>
+            <button class="btn ghost sm" id="setSyncNow" type="button"><svg class="ic"><use href="#i-sync"/></svg>Sync now</button>
+            <span class="muted" id="syncStatus"></span>
+          </div>
+          <small class="muted">Anyone who has this link or code can open your library — share it only with yourself.</small>
+          <label for="setLib"><b>Library code</b> <small>Or paste the same code on another device by hand</small></label>
           <input id="setLib" class="text-input" type="text" spellcheck="false" autocomplete="off">
           <label for="setCloudKey"><b>Access key</b> <small>(only if the server requires one)</small></label>
           <input id="setCloudKey" class="text-input" type="password" autocomplete="off">
@@ -378,6 +405,11 @@
           <small class="muted">Lets Bangla Reader download public Drive files directly from Google. Create one at <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → Credentials</a> and enable the <b>Google Drive API</b>. Stored only in this browser.</small>
         </div>
         <div class="set-row"><label><b>Allow public relays as a fallback</b><small>If Google blocks a direct download, the file is fetched through third‑party relay servers, which can see its contents. Turn off for private documents</small></label><label class="switch"><input type="checkbox" id="setRelays"><span></span></label></div>
+      </div>
+      <div class="set-group">
+        <h5>Theme</h5>
+        <div class="set-row"><label><b>Colour theme</b><small>Neon = futuristic AI look · Dark = the classic calm dark · Light · Sepia (also the theme button or <kbd>D</kbd>)</small></label>
+          <div class="seg small" id="themeSeg"><button data-theme="neon">Neon</button><button data-theme="dark">Dark</button><button data-theme="light">Light</button><button data-theme="sepia">Sepia</button></div></div>
       </div>
       <div class="set-group">
         <h5>Toolbars</h5>
@@ -531,5 +563,6 @@
 <script src="tools.js"></script>
 <script src="home.js"></script>
 <script src="cloud.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

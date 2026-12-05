@@ -1,5 +1,5 @@
 // PUT /api/chunk?id=…&n=…  (raw bytes, ≤ 3 MB)  → store one piece of a file
-// GET /api/chunk?id=…&n=…                        → read one piece (n=0 also extends the file's life)
+// GET /api/chunk?id=…&n=…                        → read one piece
 const { ObjectId, Binary } = require('mongodb');
 const { CFG, db, auth, send, readBody, expiry, handle } = require('./_db');
 
@@ -15,16 +15,21 @@ module.exports = handle(async (req, res) => {
     if (f.done) return send(res, 409, { error: 'Already uploaded' });
     const buf = await readBody(req);
     if (!buf.length || buf.length > CFG.chunk) return send(res, 413, { error: 'Bad chunk size' });
-    await chunks.updateOne({ fid: id, n }, { $set: { data: new Binary(buf), expireAt: f.expireAt } }, { upsert: true });
+    await chunks.updateOne({ fid: id, n }, { $set: Object.assign({ data: new Binary(buf) }, f.expireAt ? { expireAt: f.expireAt } : {}) }, { upsert: true });
     return send(res, 200, { ok: true });
   }
   if (req.method === 'GET') {
     const c = await chunks.findOne({ fid: id, n });
     if (!c) return send(res, 404, { error: 'Missing chunk' });
-    if (n === 0 && f.done) {      // opening a book keeps it on the shelf a bit longer
-      const exp = expiry(CFG.ttlHours);
-      await files.updateOne({ _id: f._id }, { $set: { expireAt: exp } });
-      await chunks.updateMany({ fid: id }, { $set: { expireAt: exp } });
+    if (n === 0 && f.done) {
+      if (CFG.ttlHours) {         // optional auto-delete mode: opening a book keeps it a bit longer
+        const exp = expiry(CFG.ttlHours);
+        await files.updateOne({ _id: f._id }, { $set: { expireAt: exp } });
+        await chunks.updateMany({ fid: id }, { $set: { expireAt: exp } });
+      } else if (f.expireAt) {    // older upload that still carries an expiry date: make it permanent
+        await files.updateOne({ _id: f._id }, { $unset: { expireAt: '' } });
+        await chunks.updateMany({ fid: id }, { $unset: { expireAt: '' } });
+      }
     }
     res.status(200).setHeader('Content-Type', 'application/octet-stream').setHeader('Cache-Control', 'no-store');
     return res.send(Buffer.from(c.data.buffer));
