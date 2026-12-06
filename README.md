@@ -1,100 +1,128 @@
-# Bangla Reader — PDF & text reader, Bangla audio, permanent cloud library
+# AmmazanBD – GitHub + Vercel + MongoDB Atlas
 
-What's new
-- **Cloud library (MongoDB Atlas via Vercel API)** — files you open are saved to MongoDB and stay there until *you* delete them (see v4).
-- **Bangla read-aloud** — sentences split on "।", Bangla text automatically uses a Bangla voice, quick speed chip, sleep timer.
-- **OCR** — scanned books work with Bengali OCR (default `eng+ben`); the recognised text feeds read-aloud, search and highlights.
-- Refreshed landing page (open card, cloud shelf list, Bangla-friendly fonts, mobile layout).
+```
+GitHub Pages  (index.html, login.html, admin/…)   <-- what visitors open
+      │  fetch()
+      ▼
+Vercel API    (/api/login, /api/links, /api/orders …)  <-- holds all secrets
+      │
+      ▼
+MongoDB Atlas (orders, links)
+```
 
-## Deploy (5 minutes)
-1. **MongoDB Atlas** → create a free M0 cluster → *Database Access*: add a user → *Network Access*: allow `0.0.0.0/0`
-   (Vercel uses changing IPs) → *Connect → Drivers* and copy the connection string.
-2. **Vercel** → your project → *Settings → Environment Variables*:
+The browser never sees the database password. Customer passwords are stored hashed (scrypt),
+and the protected Google Drive links are served only to logged-in customers.
 
-| Name | Required | Meaning |
-|---|---|---|
-| `MONGODB_URI` | yes | Atlas connection string |
-| `FILE_TTL_HOURS` | no (0 = never) | Optional auto-delete: a file is removed this long after it was last opened. Leave unset to keep files forever |
-| `MAX_FILE_MB` | no (100) | Largest single PDF |
-| `MAX_TOTAL_MB` | no (400) | Whole library limit — keeps you under the 512 MB free tier |
-| `ACCESS_KEY` | no | If set, only people who enter this key (Settings → Cloud shelf) can use the shelf |
-| `MONGODB_DB` | no (folio) | Database name |
+---
 
-3. Push this folder to the repo Vercel deploys (or run `vercel --prod`). Vercel installs `mongodb` from `package.json`.
+## Step 0 – Do this first (security)
+1. In jsonbin.io, **delete or regenerate your Master Key**. The old one was public on GitHub.
+2. Download your current bin as JSON and save it as `backup.json` (keep it on your computer only).
 
-## How the free tier is protected
-- Unfinished uploads expire after 1 hour (MongoDB TTL index + a daily Vercel cron). Finished files never expire unless you set `FILE_TTL_HOURS`.
-- Uploads are refused when the shelf would pass `MAX_TOTAL_MB`.
-- Files are stored in 3 MB chunks (Vercel limits request bodies to 4.5 MB).
+## Step 1 – MongoDB Atlas
+1. Sign up at <https://www.mongodb.com/atlas> → create a free **M0** cluster.
+2. **Database Access** → add a user (username + strong password).
+3. **Network Access** → *Add IP Address* → `0.0.0.0/0` (Vercel has no fixed IP; the password protects it).
+4. **Connect → Drivers** → copy the connection string and put your password in it.
+   Example: `mongodb+srv://myuser:MyPass@cluster0.abcde.mongodb.net/?retryWrites=true&w=majority`
 
-## Notes
-- Each browser gets a random **library code** (Settings → Cloud shelf). Paste the same code on another device to share the shelf.
-- Without `MONGODB_URI` (or when opened from `file://`) the shelf simply stays hidden and everything else works as before.
-- The app still talks to Google Drive as before; the API key in `app.js` is visible to visitors, so restrict it in Google Cloud Console.
+## Step 2 – Import your data (once, from your computer)
+Needs Node.js 18+ (<https://nodejs.org>).
+```bash
+cd <this project folder>
+npm install
+cp .env.example .env          # then edit .env: set MONGODB_URI (the other values can stay empty for now)
+node scripts/import-jsonbin.js backup.json ../private-DO-NOT-UPLOAD/links.json
+```
+`links.json` is in the separate **private-DO-NOT-UPLOAD** folder you received. It holds your Google Drive links.
+Never upload `links.json`, `backup.json` or `.env` to GitHub (they are already in `.gitignore`).
 
-## Natural (human-like) voices — free
-- `api/tts.js` produces speech with Microsoft's free neural voices (Bangla: Nabanita, Pradeep, Tanishaa, Bashkar; English: Aria, Guy) via the `msedge-tts` package. No account or API key.
-- Settings → Read aloud → **Voice engine**: *Natural* (default) or *Device*. The next 2 sentences are fetched ahead, so playback has no gaps; the current word is highlighted.
-- If the service can't be reached, the reader switches to the device voice by itself and retries after a minute.
-- Identical sentences are cached by the browser and Vercel's CDN. It works without MongoDB. If `ACCESS_KEY` is set, the same key protects this endpoint.
-- It is an unofficial service, so it can change without notice — the device-voice fallback is there for that reason.
+You should see: `Orders: N imported …` and `Links: 60 imported.`
 
-## Bangla reader v2.1 — reads the extracted text in Bangla
-Why Bangla PDFs used to be read as "dot, dash" in an English voice: many Bangla books use an old font encoding (Bijoy / SutonnyMJ).
-Their text layer looks like `Avwg evsjv‡`‡ki gvbyl`, so it was treated as English. `bangla.js` now:
-- **detects the real kind of text** on every page: Unicode Bangla, old Bijoy font, English, or unreadable;
-- **converts Bijoy → Unicode** (letters, kars, reph, ya/ra/ba/ma-phala and the common conjuncts) and repairs vowel signs that came out in visual order;
-- if a page has a glyph the converter does not know, or no real text at all, it **is never spoken as garbage**: the reader offers OCR (Bengali) for that page instead;
-- picks the **Bangla voice per sentence**, and splits mixed sentences so English phrases use the English voice;
-- cleans the text for speech (dashes, bullets, `&`, "|" → "।").
+## Step 3 – Push to GitHub
+```bash
+git init
+git add .
+git commit -m "Move to MongoDB + Vercel API"
+git branch -M main
+git remote add origin https://github.com/arinsworld/arinsworld.github.io.git   # your repo
+git push -u origin main --force      # --force replaces the old files
+```
+Check on GitHub that **no file contains your old jsonbin key** (the old commits still do –
+that's why Step 0 matters).
 
-**Stored in MongoDB** (`api/text.js`, collection `texts`): the final text of every page (also OCR results) is saved per book and library code,
-so the voice reads from stored text and a book OCR'd on one device is readable on another. The whole book is extracted in the background.
-- Env vars (optional): `TEXT_TTL_HOURS` (default 0 = keep forever), `MAX_TEXT_MB` (default 60).
-- Deleting a book from the cloud shelf deletes its stored text. The daily cron removes expired text.
+## Step 4 – Deploy the API on Vercel
+1. <https://vercel.com> → sign up with GitHub → **Add New → Project** → import your repo → **Deploy**.
+2. Project → **Settings → Environment Variables**, add:
 
-**Menu → "Reading text (Bangla)"** shows exactly what is spoken for the current page, lets you correct it (saved to MongoDB and used from then on),
-re-read the page with OCR, or start listening. **Settings → Read aloud → Old Bangla fonts**: *Convert* (default) or *Use OCR*.
+| Name | Value |
+|---|---|
+| `MONGODB_URI` | your Atlas connection string |
+| `MONGODB_DB` | `ammazan` |
+| `JWT_SECRET` | random 48+ chars: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `ADMIN_PASSWORD` | the password you will use for the admin dashboard (12+ chars) |
+| `ALLOWED_ORIGIN` | `https://arinsworld.github.io` |
 
-## Text (.txt) files — v2.2
-Choose or drop a `.txt` file the same way as a PDF. `textdoc.js` lays the text out as book pages, so everything works on it:
-page turning, **Bangla read-aloud with word / sentence highlighting**, search, bookmarks, notes, "Reading text" window, and the MongoDB text store.
-- Encoding is detected: UTF-8 (with or without BOM), UTF-16, or old ANSI files (Windows-1252 — an old Bijoy `.txt` is converted to Unicode too).
-- Blank lines are paragraph breaks and always end a sentence, so headings and lines without "।" are not run together.
-- Text files can be kept on the cloud shelf like PDFs; limit 6 MB per text file. "Download original" gives back the .txt.
+3. **Deployments → ⋯ → Redeploy** so the variables take effect.
+4. Note your Vercel address, e.g. `https://ammazanbd.vercel.app`.
 
-## Voice troubleshooting (v2.2.1)
-`/api/tts` tries Microsoft's neural voice first and **automatically falls back to Google's Bangla voice** if Microsoft refuses the request
-(cloud IPs are refused from time to time). Open **`https://YOUR-SITE/api/tts?diag=1`** in the browser to see which engine works on your deployment:
-`"edge":"ok"` / `"google":"ok"`, or the exact error. If both fail, the page also shows the reason in the "Natural voice is unavailable" message.
+## Step 5 – Point the website at the API
+Edit `config.js`:
+```js
+window.AMMAZAN_API = 'https://ammazanbd.vercel.app';
+```
+Commit and push. GitHub Pages updates in about a minute.
 
-## v3 — renamed to Bangla Reader, merged with Shruti, new UI
-- **One app:** the old Shruti "paste text → audio" page is now the **Paste & listen** tab on the home screen. Pasted text opens as a book and starts reading at once
-  (natural voice, word highlighting, speed, sleep timer, bookmarks). Draft text is kept in the browser. `Ctrl/⌘ + Enter` starts listening.
-- **New home screen:** tabs (Open file · Paste & listen · From link), a new logo and favicon, emerald/sky colours, feature cards, better mobile layout, reduced-motion support.
-- **Upgrade notes:** settings, bookmarks and notes from the old "folio:" browser storage are copied automatically on first load.
-  The MongoDB database name still defaults to `folio` (set `MONGODB_DB` to change it) so existing shelves keep working.
+(Option: you can also give customers the Vercel address itself. It serves the same website. Then
+`config.js` can stay as is, but keep `ALLOWED_ORIGIN` set for GitHub Pages.)
 
-## v4 — permanent cloud library, device sync, neon AI look
-**Files stay until you delete them.** Uploaded PDFs / .txt files (and their extracted text) no longer expire. Anything saved by an older version that still
-had an expiry date is made permanent the next time you open the app. Set `FILE_TTL_HOURS` / `TEXT_TTL_HOURS` only if you *want* auto-delete.
+## Step 6 – Test
+1. Open `https://arinsworld.github.io/admin/orders-dashboard.html` → enter your `ADMIN_PASSWORD`.
+2. Create a test order. The login message is copied automatically.
+3. Open `login.html` in a private window, log in with that ID/password → library opens, buttons work.
+4. Delete the test order → that account can no longer open the library.
 
-**Sync across all your devices.**
-- Open the app → *Cloud library → Link a device* (or *Settings → Cloud library & device sync → Copy sync link*), then open that link on your phone / laptop.
-  The device adopts your library code and instantly shows the same files.
-- Besides the files, **reading position, bookmarks, notes, highlights and the "Continue reading" list** sync too (`api/sync.js`, collection `sync`).
-  Newest change wins per book; changes upload a few seconds after you make them and are pulled when you come back to the tab. *Sync now* forces it.
-- The "Continue reading" cards of a file you picked on another device open straight from the cloud library.
-- Settings (voice, theme, API key) stay per device on purpose.
-- Security: the library code *is* the key. Anyone with the link can open your library — set `ACCESS_KEY` on Vercel for a second lock.
+## Daily use / how things changed
+- **New order**: the server creates the user ID + password and shows it once (auto-copied).
+- **Old orders**: passwords are hashed, so they cannot be read back. Use **নতুন পাসওয়ার্ড**
+  to create a new one for a customer and send it to them.
+- **Logins** lock for 15 minutes after 10 wrong attempts from the same IP.
+- **Customer sessions** last 12 hours; admin sessions 8 hours.
+- **To change a Drive link**: edit the `links` collection in Atlas (Browse Collections),
+  where `_id` is `l01`, `l02` … and `url` is the link. No code change needed.
 
-**New look.** `neon.css` adds a new **Neon** theme (futuristic AI HUD: grid, circuit traces, glowing corner brackets, neon gradient headline). It is the default for new visits; the original **Dark**, **Light** and **Sepia** themes are unchanged.
-Switch with the theme button, the `D` key, or Settings → Theme (Neon · Dark · Light · Sepia).
+## Limits worth knowing
+- Anyone who is logged in can still share a Drive link with others (true of any link-based product).
+  For stronger protection, restrict the Drive folders themselves.
+- Atlas free tier and Vercel Hobby are free; Vercel's Hobby plan is for non-commercial use.
+  For a paid product, check Vercel's terms or host the API on Render/Railway instead.
 
-New / changed files: `api/sync.js`, `sync.js`, `neon.css`, `api/_db.js`, `api/files.js`, `api/chunk.js`, `api/text.js`, `cloud.js`, `app.js` (one line), `index.html`.
-No new environment variables or packages are needed — redeploy and it works with your existing `MONGODB_URI`.
+## Online reader (read books in the browser)
 
-**Mobile navigation.** On phones the reader bar is now `✕ · sidebar · search · bookmark · read‑aloud · ⋮`; the ⋮ menu holds everything else
-(view mode, theme, auto page‑turn, focus, fit, fullscreen, go to page, notes, OCR, highlighter …) with large touch targets and scrolling.
-The read‑aloud player is a full‑width single row, notches / home indicators are respected (`viewport-fit=cover`), and nothing overflows down to 320 px.
-Tablets (≤1024 px) get Theme and Auto page‑turn in the ⋮ menu too.
+The Bangla Reader lives in `/reader/` and is part of this same project and the same Vercel deployment
+(its API files are in `api/`, its helper in `lib/reader-db.js`; there is nothing separate to deploy).
+
+How a customer uses it:
+1. **Read online** – every "Read Now" button opens `books.html`, which lists the PDFs of that Drive folder; "অনলাইনে পড়ুন" opens the book in the page-turning reader.
+2. **Download and read** – the download button on `books.html` saves the PDF; "PDF বেছে নিন" (on `index.html` or `books.html`) hands it to the reader.
+   The file goes through the browser's IndexedDB only – it is **not uploaded** anywhere.
+3. The ✕ button in the reader returns to the page the customer came from.
+
+The reader and every reader API (`/api/files`, `/api/chunk`, `/api/sync`, `/api/text`, `/api/tts`, `/api/reader-config`, `/api/folder`)
+need the customer's login. Not logged in → login page → back to the book. Deleting an order locks that customer out of the reader too.
+
+Setup (once):
+1. <https://console.cloud.google.com> → create a project → **APIs & Services → Library → Google Drive API → Enable**.
+2. **Credentials → Create credentials → API key**. Then **Edit** the key:
+   - *Application restrictions*: **Websites** → add `https://ammazanbd.vercel.app/*` (and your GitHub Pages address if customers use it, e.g. `https://arinsworld.github.io/*`)
+   - *API restrictions*: **Restrict key** → **Google Drive API** only.
+3. Vercel → Settings → Environment Variables: `GOOGLE_API_KEY` = the key, `SITE_URL` = `https://ammazanbd.vercel.app/`. Redeploy (so `npm install` also fetches `msedge-tts`).
+4. Every Drive folder/file must be shared as **Anyone with the link → Viewer**.
+5. Check `https://ammazanbd.vercel.app/api/health` → `GOOGLE_API_KEY: ok`, `READER_VOICE: ok`, `mongo: connected`.
+   Check the natural voice engine at `https://ammazanbd.vercel.app/api/tts?diag=1`.
+
+The reader's own optional settings (cloud library size limits, auto-delete, extra access key) are in `.env.example` and `reader/README.md`.
+Cloud copies of books are **off by default** (customers can tick "Save a cloud copy" in the reader); PDFs handed over from the shop are never copied.
+
+> The Google API key that used to be written inside `reader/app.js` has been removed. It was public on GitHub, so
+> **delete it in Google Cloud Console and use a new key** for `GOOGLE_API_KEY`.

@@ -1,10 +1,11 @@
 {
-  "name": "bangla-reader",
-  "version": "4.0.0",
+  "name": "ammazanbd",
+  "version": "2.1.0",
   "private": true,
-  "description": "Bangla Reader — PDF & text reader with Bangla read-aloud, OCR and a permanent MongoDB cloud library with device sync",
-  "engines": {
-    "node": ">=18"
+  "description": "AmmazanBD – static frontend + Bangla Reader (/reader) + Vercel serverless API + MongoDB Atlas",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "import": "node scripts/import-jsonbin.js"
   },
   "dependencies": {
     "mongodb": "^6.8.0",

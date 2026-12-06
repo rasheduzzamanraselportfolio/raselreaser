@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>বইয়ের তালিকা – AmmazanBD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>body{font-family:'Hind Siliguri','Helvetica Neue',Arial,sans-serif;background:#f3f4f6}</style>
+</head>
+<body class="antialiased text-slate-800">
+  <header class="bg-slate-900 text-white px-5 py-3 flex items-center justify-between shadow-lg sticky top-0 z-10">
+    <a href="index.html" class="font-extrabold tracking-tight"><i class="fa-solid fa-book-open mr-2 text-teal-400"></i>AmmazanBD</a>
+    <a href="index.html" class="text-sm bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-arrow-left mr-1"></i>লাইব্রেরি</a>
+  </header>
+
+  <main class="max-w-5xl mx-auto p-4 sm:p-8">
+    <nav id="crumbs" class="text-sm text-slate-500 mb-2"></nav>
+    <h1 id="title" class="text-2xl sm:text-3xl font-extrabold text-slate-900">বইয়ের তালিকা</h1>
+    <p id="count" class="text-sm text-slate-500 mt-1 mb-4"></p>
+
+    <section class="mb-5 bg-white border border-dashed border-teal-300 rounded-2xl p-4 flex flex-wrap items-center gap-3">
+      <i class="fa-solid fa-file-arrow-up text-teal-600 text-2xl"></i>
+      <div class="flex-1 min-w-[12rem]">
+        <div class="font-bold">ডাউনলোড করা PDF এখানে পড়ুন</div>
+        <div class="text-xs text-slate-500">Google Drive থেকে বই ডাউনলোড করে এখানে বেছে নিন, পেজ-টার্ন রিডারে পড়া যাবে। ফাইল আপনার ব্রাউজারেই থাকে, কোথাও আপলোড হয় না।</div>
+      </div>
+      <label class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded-lg cursor-pointer">
+        <i class="fa-solid fa-folder-open mr-1"></i>PDF বেছে নিন
+        <input id="localPdf" type="file" accept="application/pdf,.pdf" hidden>
+      </label>
+    </section>
+
+    <input id="filter" type="search" placeholder="বইয়ের নাম খুঁজুন…" autocomplete="off"
+      class="hidden w-full sm:w-96 mb-5 px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white">
+
+    <div id="status" class="py-16 text-center text-slate-500">
+      <i class="fa-solid fa-circle-notch fa-spin text-4xl text-teal-600"></i>
+      <p class="mt-4 font-semibold">বইয়ের তালিকা লোড হচ্ছে…</p>
+    </div>
+
+    <div id="folders" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6"></div>
+    <ul id="books" class="space-y-3"></ul>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    const API = (window.AMMAZAN_API || '').replace(/\/$/, '');
+    const $ = (s) => document.querySelector(s);
+    const q = new URLSearchParams(location.search);
+    const linkId = q.get('l') || '';
+    const subId = q.get('f') || '';
+    const shopTitle = (q.get('t') || '').slice(0, 120);
+    let all = [];
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const size = (b) => !b ? '' : b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+
+    function fail(msg, driveUrl, note) {
+      $('#status').innerHTML = `
+        <i class="fa-solid fa-circle-info text-4xl text-amber-500"></i>
+        <p class="mt-4 font-bold text-slate-800">${esc(msg)}</p>
+        ${note ? `<p class="mt-2 text-sm text-slate-500 max-w-xl mx-auto">${esc(note)}</p>` : ''}
+        ${driveUrl ? `<a href="${esc(driveUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-5 px-6 py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl"><i class="fa-brands fa-google-drive mr-2"></i>Google Drive-এ খুলুন</a>
+        <p class="mt-3 text-xs text-slate-500">Drive-এ বই ডাউনলোড করে উপরের <b>"PDF বেছে নিন"</b> দিয়ে এখানে পড়ুন।</p>` : ''}
+        <div><a href="index.html" class="inline-block mt-4 text-sm text-slate-500 underline">← লাইব্রেরিতে ফিরে যান</a></div>`;
+    }
+
+    /* ---- hand a downloaded PDF over to the reader (via IndexedDB, nothing is uploaded) ---- */
+    function putHandoff(file) {
+      return new Promise((resolve, reject) => {
+        const o = indexedDB.open('ammazan-handoff', 1);
+        o.onupgradeneeded = () => o.result.createObjectStore('f');
+        o.onerror = () => reject(o.error);
+        o.onsuccess = () => {
+          const tx = o.result.transaction('f', 'readwrite');
+          tx.objectStore('f').put(file, 'pending');
+          tx.oncomplete = () => { o.result.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    }
+    $('#localPdf').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { alert('অনুগ্রহ করে একটি PDF ফাইল বেছে নিন।'); e.target.value = ''; return; }
+      try { sessionStorage.setItem('ammazan_back', location.href); } catch (_) { }
+      try { await putHandoff(file); location.href = 'reader/?handoff=1'; }
+      catch (err) { console.error(err); alert('ফাইলটি সরাসরি পাঠানো যায়নি। রিডার খুলছে, সেখানে "Choose a PDF" দিয়ে ফাইলটি বেছে নিন।'); location.href = 'reader/'; }
+    });
+
+    async function load() {
+      const token = sessionStorage.getItem('ammazan_token');
+      if (!token) { location.replace('login.html'); return; }
+      if (!/^l\d{1,3}$/.test(linkId)) return fail('ভুল লিংক।');
+
+      let res;
+      try {
+        const url = `${API}/api/folder?l=${encodeURIComponent(linkId)}${subId ? '&f=' + encodeURIComponent(subId) : ''}`;
+        res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      } catch (e) { return fail('সার্ভারের সাথে সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।'); }
+
+      if (res.status === 401) { sessionStorage.removeItem('ammazan_token'); location.replace('login.html'); return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const notes = {
+          drive_not_public: 'এই ফোল্ডারটি সবার জন্য খোলা নয়, তাই ওয়েবসাইট থেকে তালিকা আনা যায়নি। Google Drive-এ আগের মতোই খোলা যাবে।'
+        };
+        const msgs = {
+          google_key_not_configured: 'বইয়ের তালিকা এখনো চালু করা হয়নি।',
+          bad_link: 'এই বইয়ের লিংকটি চেনা যায়নি। অ্যাডমিনের সাথে যোগাযোগ করুন।',
+          link_not_found: 'এই বইয়ের লিংক পাওয়া যায়নি।',
+          drive_not_public: 'এই বইগুলো অনলাইনে তালিকা করা যাচ্ছে না।',
+          drive_key_blocked: 'বইয়ের তালিকা আনা যাচ্ছে না (Google API সেটিং)। আপাতত Drive-এ খুলুন।',
+          drive_error: 'Google Drive থেকে তালিকা আনা যায়নি।'
+        };
+        console.error('folder api:', res.status, data);
+        fail(msgs[data.error] || `ত্রুটি (${res.status})`, data.driveUrl, notes[data.error]);
+        if (data.detail) $('#status').insertAdjacentHTML('beforeend', `<p class="mt-4 text-xs text-slate-400 break-words">${esc(data.detail)}</p>`);
+        return;
+      }
+
+      // This shop item is a single book (not a folder): open it straight in the reader.
+      if (data.type === 'file' && data.accessible === false) {
+        return fail('এই বইটি অনলাইন রিডারে সরাসরি খোলা যাচ্ছে না।', data.driveUrl, 'এটি সবার জন্য খোলা নয়। Google Drive-এ আগের মতোই খুলবে।');
+      }
+      if (data.type === 'file') {
+        try { sessionStorage.setItem('ammazan_back', new URL('index.html', location.href).href); } catch (_) { }
+        location.replace(`reader/?drive=${encodeURIComponent(data.fileId)}`);
+        return;
+      }
+
+      const heading = subId ? data.name : (shopTitle || data.name);
+      document.title = `${heading} – AmmazanBD`;
+      $('#title').textContent = heading;
+      $('#crumbs').innerHTML = subId
+        ? `<a class="hover:underline text-teal-700" href="books.html?l=${encodeURIComponent(linkId)}&t=${encodeURIComponent(shopTitle)}"><i class="fa-solid fa-arrow-left mr-1"></i>${esc(shopTitle || 'ফোল্ডারের শুরুতে ফিরুন')}</a>`
+        : '';
+      $('#status').remove();
+
+      $('#folders').innerHTML = data.folders.map((f) => `
+        <a href="books.html?l=${encodeURIComponent(linkId)}&f=${encodeURIComponent(f.id)}&t=${encodeURIComponent(shopTitle)}"
+           class="flex items-center gap-3 bg-white p-4 rounded-xl border border-slate-100 shadow-sm hover:shadow-md hover:border-teal-300 transition">
+          <i class="fa-solid fa-folder text-amber-400 text-2xl"></i><span class="font-semibold">${esc(f.name)}</span>
+        </a>`).join('');
+
+      all = data.files;
+      $('#count').textContent = `${data.files.length}টি বই` + (data.folders.length ? ` · ${data.folders.length}টি ফোল্ডার` : '');
+      if (data.files.length) $('#filter').classList.remove('hidden');
+      else if (!data.folders.length) $('#books').innerHTML = '<li class="py-10 text-center text-slate-500">এই ফোল্ডারে কোনো PDF বই নেই।</li>';
+      render('');
+      $('#filter').addEventListener('input', (e) => render(e.target.value));
+      $('#books').dataset.drive = data.driveUrl;
+    }
+
+    function render(term) {
+      const t = term.trim().toLowerCase();
+      const list = t ? all.filter((b) => b.name.toLowerCase().includes(t)) : all;
+      $('#books').innerHTML = list.map((b) => `
+        <li class="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex flex-wrap items-center gap-3">
+          <i class="fa-solid fa-file-pdf text-rose-500 text-2xl"></i>
+          <div class="flex-1 min-w-[10rem]"><div class="font-semibold break-words">${esc(b.name)}</div><div class="text-xs text-slate-400">${size(b.size)}</div></div>
+          <a href="reader/?drive=${encodeURIComponent(b.id)}" data-read
+             class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded-lg"><i class="fa-solid fa-book-open mr-1"></i>অনলাইনে পড়ুন</a>
+          <a href="https://drive.usercontent.google.com/download?id=${encodeURIComponent(b.id)}&export=download&confirm=t" target="_blank" rel="noopener noreferrer" download
+             class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-lg" title="PDF ডাউনলোড করুন (তারপর উপরের &quot;PDF বেছে নিন&quot; দিয়ে পড়ুন)"><i class="fa-solid fa-download"></i></a>
+          <a href="https://drive.google.com/file/d/${encodeURIComponent(b.id)}/view" target="_blank" rel="noopener noreferrer"
+             class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-lg" title="Google Drive-এ খুলুন"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+        </li>`).join('');
+    }
+
+    // remember this page so the reader's "back" button returns here
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('a[data-read]')) { try { sessionStorage.setItem('ammazan_back', location.href); } catch (_) { } }
+    });
+    // arriving back from the reader or from the library: forget the stored "back" target
+    try { sessionStorage.removeItem('ammazan_back'); } catch (_) { }
+
+    load();
+  </script>
+</body>
+</html>
